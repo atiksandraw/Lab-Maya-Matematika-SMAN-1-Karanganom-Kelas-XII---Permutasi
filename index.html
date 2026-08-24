@@ -75,7 +75,287 @@ th{background:#f8fafc}
 .note{font-size:14px;color:var(--muted)}
 .check{font-size:18px}
 .score{font-size:20px;font-weight:800;color:var(--primary)}
+
+/* Identitas & pengumpulan tugas */
+.student-card{
+  background:linear-gradient(135deg,#eef2ff,#f8fafc);
+  border:2px solid #c7d2fe;
+}
+.identity-grid{
+  display:grid;
+  grid-template-columns:2fr 1fr 1fr;
+  gap:14px;
+}
+.identity-grid label{
+  display:block;
+  font-weight:700;
+  color:#334155;
+}
+.identity-grid input{
+  width:100%;
+  margin-top:6px;
+  padding:11px 12px;
+  border:1px solid #cbd5e1;
+  border-radius:10px;
+  font-size:16px;
+  background:white;
+}
+.submit-card{
+  text-align:center;
+  border:2px solid #bbf7d0;
+  background:#f0fdf4;
+}
+.submit-status{
+  display:none;
+  margin-top:14px;
+  padding:14px;
+  border-radius:12px;
+  text-align:left;
+}
+.submit-status.show{display:block}
+.submit-status.good{background:#dcfce7;color:#166534}
+.submit-status.warn{background:#fff7ed;color:#9a3412}
+.submit-status.bad{background:#fef2f2;color:#991b1b}
+@media(max-width:700px){
+  .identity-grid{grid-template-columns:1fr}
+}
+
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js">
+/* ================================
+   PENGUMPULAN TUGAS KE GOOGLE DRIVE
+   ================================ */
+const WEB_APP_URL = "https://script.google.com/macros/s/AKfycby_B0zUa4nUcYWA32JBkSAfadP8u3EfEcX43yz40t1Z7FKyKut8TkBaPiDmee5gt0ZUug/exec";
+
+function getStudentIdentity(){
+  return {
+    name: document.getElementById('studentName').value.trim(),
+    absence: document.getElementById('studentAbsence').value.trim(),
+    className: document.getElementById('studentClass').value.trim()
+  };
+}
+
+function safeFilePart(value){
+  return value.replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,'_').replace(/^_+|_+$/g,'');
+}
+
+function showSubmitStatus(type, message){
+  const el = document.getElementById('submitStatus');
+  el.className = 'submit-status show ' + type;
+  el.innerHTML = message;
+}
+
+function collectAnswers(){
+  const selected = id => {
+    const el = document.querySelector('#'+id+' button.selected');
+    return el ? el.textContent.trim() : '-';
+  };
+
+  return {
+    prediksi: selected('pred'),
+    ketuaSekretaris: selected('qa'),
+    perwakilan: selected('qb'),
+    urutan: selected('fill'),
+    pilihanKetua: selected('step1'),
+    pilihanSekretaris: selected('step2'),
+    tantangan1: selected('ch1'),
+    tantangan2: selected('ch2'),
+    tantangan3: selected('ch3'),
+    refleksi1: document.getElementById('ref1').value.trim() || '-',
+    refleksi2: document.getElementById('ref2').value.trim() || '-',
+    skor: score,
+    tanggal: new Date().toLocaleString('id-ID')
+  };
+}
+
+function buildPdfHtml(identity, answers){
+  const css = `
+    body{font-family:Arial,sans-serif;color:#243044;line-height:1.45;margin:0;padding:28px;font-size:12px}
+    h1{font-size:22px;margin:0 0 4px;color:#312e81}
+    h2{font-size:15px;margin:20px 0 8px;color:#312e81}
+    .subtitle{color:#64748b;margin-bottom:18px}
+    .box{border:1px solid #dbe3ef;border-radius:8px;padding:12px;margin-bottom:12px}
+    .grid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+    .label{font-size:9px;color:#64748b;text-transform:uppercase}
+    .value{font-weight:bold;margin-top:2px}
+    table{width:100%;border-collapse:collapse}
+    td,th{border:1px solid #dbe3ef;padding:7px;text-align:left;vertical-align:top}
+    th{background:#f1f5f9}
+    .score{font-size:18px;font-weight:bold;color:#312e81}
+    .ref{white-space:pre-wrap}
+    .footer{margin-top:22px;color:#64748b;font-size:10px}
+  `;
+
+  const rows = [
+    ['Prediksi awal', answers.prediksi],
+    ['Ketua & Sekretaris: pertukaran posisi', answers.ketuaSekretaris],
+    ['Perwakilan: pertukaran urutan', answers.perwakilan],
+    ['Apakah urutan/posisi penting?', answers.urutan],
+    ['Pilihan untuk posisi Ketua', answers.pilihanKetua],
+    ['Pilihan untuk posisi Sekretaris', answers.pilihanSekretaris],
+    ['Tantangan 1', answers.tantangan1],
+    ['Tantangan 2', answers.tantangan2],
+    ['Tantangan 3', answers.tantangan3]
+  ];
+
+  const rowHtml = rows.map(r => `<tr><td>${escapeHtml(r[0])}</td><td>${escapeHtml(r[1])}</td></tr>`).join('');
+
+  return `
+    <div id="pdfContent" style="background:white;width:100%;box-sizing:border-box;">
+      <style>${css}</style>
+      <h1>LAB MAYA • MATEMATIKA KELAS XII</h1>
+      <div class="subtitle">Permutasi: Ketika Posisi Mengubah Hasil</div>
+
+      <div class="box">
+        <div class="grid">
+          <div><div class="label">Nama</div><div class="value">${escapeHtml(identity.name)}</div></div>
+          <div><div class="label">Nomor Absen</div><div class="value">${escapeHtml(identity.absence)}</div></div>
+          <div><div class="label">Kelas</div><div class="value">${escapeHtml(identity.className)}</div></div>
+        </div>
+      </div>
+
+      <div class="box">
+        <div class="label">Skor interaksi</div>
+        <div class="score">${answers.skor}</div>
+      </div>
+
+      <h2>Hasil Aktivitas</h2>
+      <table>
+        <thead><tr><th style="width:55%">Aktivitas</th><th>Jawaban</th></tr></thead>
+        <tbody>${rowHtml}</tbody>
+      </table>
+
+      <h2>Refleksi</h2>
+      <div class="box">
+        <b>1. Apa ciri utama situasi yang dapat diselesaikan dengan permutasi?</b>
+        <div class="ref">${escapeHtml(answers.refleksi1)}</div>
+      </div>
+      <div class="box">
+        <b>2. Mengapa 4 duta yang dipilih 2 orang menghasilkan 12 pada konteks ketua-sekretaris, tetapi hanya 6 pada konteks perwakilan?</b>
+        <div class="ref">${escapeHtml(answers.refleksi2)}</div>
+      </div>
+
+      <div class="footer">Dikirim pada: ${escapeHtml(answers.tanggal)}</div>
+    </div>
+  `;
+}
+
+function escapeHtml(value){
+  return String(value)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;')
+    .replace(/'/g,'&#039;');
+}
+
+async function submitTask(){
+  const identity = getStudentIdentity();
+
+  if(!identity.name || !identity.absence || !identity.className){
+    showSubmitStatus('warn','⚠️ <b>Identitas belum lengkap.</b><br>Isi nama, nomor absen, dan kelas terlebih dahulu.');
+    return;
+  }
+
+  const answers = collectAnswers();
+
+  if(answers.refleksi1 === '-' || answers.refleksi2 === '-'){
+    showSubmitStatus('warn','⚠️ <b>Refleksi belum lengkap.</b><br>Jawab kedua pertanyaan refleksi sebelum mengirim tugas.');
+    go(6);
+    return;
+  }
+
+  const btn = document.getElementById('submitTaskBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Menyiapkan PDF...';
+  showSubmitStatus('warn','⏳ Sedang membuat PDF dan mengirimkannya ke Google Drive. Jangan tutup halaman ini.');
+
+  try {
+    // Pastikan library PDF tersedia.
+    if(typeof html2pdf === 'undefined'){
+      throw new Error('Library PDF belum termuat. Muat ulang halaman lalu coba lagi.');
+    }
+
+    const wrapper = document.createElement('div');
+    wrapper.style.position = 'fixed';
+    wrapper.style.left = '-100000px';
+    wrapper.style.top = '0';
+    wrapper.style.width = '794px';
+    wrapper.style.background = '#fff';
+    wrapper.innerHTML = buildPdfHtml(identity, answers);
+    document.body.appendChild(wrapper);
+
+    const filename =
+      safeFilePart(identity.className) + '_' +
+      safeFilePart(identity.absence) + '_' +
+      safeFilePart(identity.name) +
+      '_Lab_Permutasi.pdf';
+
+    const opt = {
+      margin: 10,
+      filename: filename,
+      image: {type:'jpeg', quality:0.95},
+      html2canvas: {scale:2, useCORS:true, backgroundColor:'#ffffff'},
+      jsPDF: {unit:'mm', format:'a4', orientation:'portrait'}
+    };
+
+    const pdfBlob = await html2pdf().set(opt).from(wrapper).outputPdf('blob');
+    document.body.removeChild(wrapper);
+
+    const base64 = await blobToBase64(pdfBlob);
+
+    btn.textContent = '⏳ Mengirim ke Drive...';
+
+    const response = await fetch(WEB_APP_URL, {
+      method:'POST',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({
+        pdf: base64,
+        fileName: filename,
+        studentName: identity.name,
+        absence: identity.absence,
+        className: identity.className
+      })
+    });
+
+    const result = await response.json();
+
+    if(result.status !== 'success'){
+      throw new Error(result.message || 'Pengiriman gagal.');
+    }
+
+    showSubmitStatus(
+      'good',
+      '✅ <b>Tugas berhasil dikirim!</b><br>PDF sudah tersimpan di Google Drive guru.'
+    );
+    btn.textContent = '✅ Tugas Sudah Dikirim';
+    btn.disabled = true;
+
+  } catch(err){
+    console.error(err);
+    showSubmitStatus(
+      'bad',
+      '❌ <b>Tugas belum berhasil dikirim.</b><br>' + escapeHtml(err.message || String(err)) +
+      '<br><br>Silakan coba lagi.'
+    );
+    btn.disabled = false;
+    btn.textContent = '📤 Kirim Tugas ke Guru';
+  }
+}
+
+function blobToBase64(blob){
+  return new Promise((resolve,reject)=>{
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = reader.result;
+      resolve(result.split(',')[1]);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+</script>
 </head>
 <body>
 
@@ -101,6 +381,27 @@ th{background:#f8fafc}
 </nav>
 
 <main class="wrap">
+
+<div class="card student-card">
+  <span class="pill">IDENTITAS SISWA</span>
+  <h2>Lengkapi Identitas Sebelum Mengerjakan</h2>
+  <p class="note">Data ini akan dicantumkan pada PDF tugas yang dikirim kepada guru.</p>
+  <div class="identity-grid">
+    <label>
+      Nama Lengkap
+      <input id="studentName" type="text" autocomplete="name" placeholder="Tulis nama lengkap">
+    </label>
+    <label>
+      Nomor Absen
+      <input id="studentAbsence" type="number" min="1" max="50" placeholder="Contoh: 12">
+    </label>
+    <label>
+      Kelas
+      <input id="studentClass" type="text" placeholder="Contoh: XII A">
+    </label>
+  </div>
+</div>
+
 
 <section class="active">
 <div class="card story">
@@ -329,6 +630,15 @@ th{background:#f8fafc}
 <div class="formula">ⁿPᵣ = n! / (n−r)!</div>
 <p class="note">Selanjutnya di kelas: kita akan menguji rumus ini pada berbagai konteks dan belajar mengenali kapan permutasi dapat digunakan.</p>
 </div>
+
+<div class="card submit-card">
+  <span class="pill">PENGUMPULAN TUGAS</span>
+  <h3>Sudah selesai?</h3>
+  <p>Periksa kembali identitas dan jawabanmu. Klik tombol berikut untuk membuat dan mengirim PDF tugas kepada guru.</p>
+  <button class="btn green" id="submitTaskBtn" onclick="submitTask()">📤 Kirim Tugas ke Guru</button>
+  <div id="submitStatus" class="submit-status"></div>
+</div>
+
 <div class="footer"><button class="btn secondary" onclick="go(0)">↺ Mulai Lagi</button></div>
 </section>
 
